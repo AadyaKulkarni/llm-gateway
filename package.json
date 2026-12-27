@@ -1,0 +1,39 @@
+{
+  "name": "llm-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Resilient LLM gateway with routing, fallback, retries, and circuit breaking",
+  "license": "MIT",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
+    "key:create": "tsx scripts/create-key.ts",
+    "simulate": "tsx scripts/failure-injection.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^2.0.119",
+    "@ai-sdk/openai": "^2.0.147",
+    "@prisma/client": "^6.19.3",
+    "ai": "^5.0.304",
+    "next": "16",
+    "react": "19",
+    "react-dom": "19"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "19",
+    "prisma": "^6.19.3",
+    "tsx": "4",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

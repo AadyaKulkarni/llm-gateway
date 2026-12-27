@@ -1,48 +1,89 @@
 # llm-gateway
 
-A TypeScript gateway that sits between an application and several LLM providers. Clients send one request. The gateway picks a provider, handles failures, streams the response back, and records what happened, so the application keeps working when a provider slows down or goes down.
+A TypeScript gateway that sits between an application and several LLM providers. Clients send one request. The gateway picks a provider, retries transient failures, fails over when a provider is down, streams the response, and logs what happened.
 
-Status: early development. The spec below is the target for the MVP.
+Built with Next.js, the Vercel AI SDK, Prisma, and PostgreSQL.
 
 ## What it does
 
-- Accepts a chat request and streams the response using the Vercel AI SDK.
-- Routes to a primary provider and falls back to a second one when the primary fails or times out.
-- Retries transient errors with exponential backoff and a per-request timeout.
-- Tracks each provider's health with a circuit breaker (closed, open, half-open), so traffic stops going to a provider that keeps failing.
-- Logs every request to PostgreSQL: provider, model, latency, status, token counts, estimated cost, and whether a fallback was used.
-- Requires an API key for clients. Keys are stored as hashes.
+- **Streaming chat endpoint** (`POST /api/chat`) that forwards tokens as they arrive.
+- **Ordered failover:** tries providers in a configured order and moves on when one fails before it starts streaming.
+- **Retries with jittered backoff** for transient errors, with a per-attempt timeout for providers that never start streaming.
+- **Circuit breakers** per provider, so a failing provider is skipped immediately instead of timing out on every request.
+- **Request logging** to PostgreSQL: provider, model, latency, time to first token, token counts, estimated cost, and the full attempt history.
+- **API key auth** with keys stored as SHA-256 hashes.
+- **Dashboard** at `/` with success rate, fallback rate, and p50/p95 latency per provider.
 
-## MVP scope
+## Results
 
-- Next.js (App Router) with a streaming chat endpoint.
-- Two real providers (OpenAI and Anthropic) and a mock provider for tests that can inject errors and latency.
-- Prisma schema and migrations on PostgreSQL for API keys and request logs.
-- Docker Compose that starts the app and the database together.
-- Vitest tests for routing order, retry behavior, and circuit breaker state transitions.
-- GitHub Actions CI running lint, type checks, and tests on every pull request.
+A failure-injection simulation replays 2,000 requests with a 400-request primary outage. It compares three configurations. The full report, including setup, is in [`docs/results.md`](docs/results.md). Reproduce it with `pnpm simulate`.
 
-## Stretch goals
+| Configuration | Success rate | Served by fallback | Primary attempts during outage |
+|---|---|---|---|
+| A. Single provider, retries only | 79.3% | 0 | 800 |
+| B. Fallback, no circuit breaker | 100.0% | 418 | 800 |
+| C. Fallback + circuit breaker | 100.0% | 517 | 10 |
 
-- Dashboard showing p50 and p95 latency, error rate, and failover count per provider.
-- Load test that simulates a provider outage and records gateway behavior.
-- Per-key rate limiting.
+These are simulated results with mock providers and a fixed random seed. They are not measurements against live APIs.
 
-## Non-goals
+## Quick start
 
-- Training or hosting a model.
-- Multi-tenant billing.
-- A polished UI.
+Requirements: Node.js 22, pnpm 10, Docker (for PostgreSQL).
 
-## Stack
+```bash
+pnpm install
+cp .env.example .env
+docker compose up -d db
+pnpm exec prisma migrate deploy
+pnpm key:create "local-dev"       # copy the printed key
+pnpm dev
+```
 
-TypeScript, Node.js LTS, pnpm, Next.js, Vercel AI SDK, Prisma, PostgreSQL, Docker Compose, Vitest, GitHub Actions.
+Without provider keys the gateway runs against mock providers, so you can try it end to end:
+
+```bash
+curl -N http://localhost:3000/api/chat \
+  -H "Authorization: Bearer lgw_your_key" \
+  -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"Hello"}]}'
+```
+
+Or run everything in containers:
+
+```bash
+docker compose up --build
+```
+
+## Architecture
+
+See [`docs/architecture.md`](docs/architecture.md) for the request lifecycle and component map, and [`docs/decisions/`](docs/decisions) for the design decisions:
+
+- [0001: Circuit breaker in addition to retries](docs/decisions/0001-circuit-breaker-with-retries.md)
+- [0002: Fail over only before the first token](docs/decisions/0002-fail-over-only-before-first-token.md)
+- [0003: The gateway owns retries](docs/decisions/0003-gateway-owns-retries.md)
+- [0004: Store API keys as hashes](docs/decisions/0004-hash-api-keys.md)
+- [0005: Deploy on Vercel](docs/decisions/0005-deploy-on-vercel.md)
+
+## Testing
+
+```bash
+pnpm typecheck
+pnpm test
+```
+
+The suite has 32 unit tests covering routing order, retry classification, timeouts, mid-stream failure handling, circuit breaker transitions, backoff, percentile math, request validation, and key handling. CI also applies the migrations to a fresh PostgreSQL database and checks that the schema matches them.
 
 ## Configuration
 
-Provider keys are read from environment variables. They are never committed. The MVP runs against the mock provider, so real keys are only needed for real-provider tests.
+All settings come from environment variables. See [`.env.example`](.env.example).
 
-## Planned deliverables
+## Known limits
 
-- Architecture diagram and decision records explaining key choices, such as using a circuit breaker in addition to retries.
-- A failure-injection results table: success rate with and without failover, and recovery time after a provider returns.
+- Circuit breaker state lives in each process. On serverless hosting, each instance tracks its own state. A shared store such as Redis is the next step.
+- Once a response has started streaming, failures are surfaced to the client instead of switching providers.
+- Cost estimates use placeholder rates in `src/gateway/pricing.ts` and need checking against current provider pricing.
+- Rate limiting per API key is not implemented yet.
+
+## Stack
+
+TypeScript · Next.js 16 · Vercel AI SDK 5 · Prisma 6 · PostgreSQL 16 · Vitest · Docker · GitHub Actions
