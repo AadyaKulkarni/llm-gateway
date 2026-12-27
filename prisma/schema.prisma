@@ -1,0 +1,44 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RequestStatus {
+  SUCCESS
+  ERROR
+}
+
+model ApiKey {
+  id        String       @id @default(cuid())
+  name      String
+  keyHash   String       @unique
+  createdAt DateTime     @default(now())
+  revokedAt DateTime?
+  requests  RequestLog[]
+}
+
+model RequestLog {
+  id           String        @id @default(cuid())
+  createdAt    DateTime      @default(now())
+  apiKeyId     String?
+  apiKey       ApiKey?       @relation(fields: [apiKeyId], references: [id])
+  status       RequestStatus
+  provider     String?
+  model        String?
+  fallbackUsed Boolean       @default(false)
+  attemptCount Int           @default(0)
+  ttftMs       Int?
+  latencyMs    Int
+  inputTokens  Int?
+  outputTokens Int?
+  costUsd      Float?
+  errorMessage String?
+  attemptLog   Json?
+
+  @@index([createdAt])
+  @@index([provider, createdAt])
+}
