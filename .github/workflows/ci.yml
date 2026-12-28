@@ -29,8 +29,10 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      # Not `pnpm build`: that also runs `prisma migrate deploy` for the Vercel
+      # deploy, and this job has no database. The migrations job covers that.
       - name: Build
-        run: pnpm build
+        run: pnpm exec next build
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
 
