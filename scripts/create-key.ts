@@ -8,6 +8,16 @@ async function main() {
     process.exit(1);
   }
 
+  if (!process.env.DATABASE_URL) {
+    console.error(
+      'DATABASE_URL is not set.\n\n' +
+        'Create a .env file in the project root containing:\n' +
+        '  DATABASE_URL="postgres://USER:PASSWORD@db.prisma.io:5432/postgres?sslmode=require"\n\n' +
+        'Use the direct connection string, not the pooled one.',
+    );
+    process.exit(1);
+  }
+
   const key = generateApiKey();
   await prisma.apiKey.create({ data: { name, keyHash: hashApiKey(key) } });
 

@@ -54,6 +54,26 @@ Or run everything in containers:
 docker compose up --build
 ```
 
+## Deployment
+
+Live at **https://llm-gateway-cyan.vercel.app**
+
+Deployed on Vercel with Prisma Postgres. The build command runs `prisma migrate deploy`, so each
+deploy applies any pending migrations before the app starts.
+
+To issue an API key against the deployed database, put that database's **direct** connection string
+(not the pooled one) in a local `.env` as `DATABASE_URL`, then run `pnpm key:create "<name>"`.
+
+```bash
+curl -N https://llm-gateway-cyan.vercel.app/api/chat \
+  -H "Authorization: Bearer lgw_your_key" \
+  -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"Hello"}]}'
+```
+
+With no provider keys configured, the deployment routes through the mock providers, so the failover
+and circuit-breaker behaviour is demonstrable without any provider account.
+
 ## Architecture
 
 See [`docs/architecture.md`](docs/architecture.md) for the request lifecycle and component map, and [`docs/decisions/`](docs/decisions) for the design decisions:

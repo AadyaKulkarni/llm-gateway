@@ -16,7 +16,7 @@
     "test": "vitest run",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
-    "key:create": "tsx scripts/create-key.ts",
+    "key:create": "tsx --env-file-if-exists=.env scripts/create-key.ts",
     "simulate": "tsx scripts/failure-injection.ts"
   },
   "dependencies": {
